@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "olwrap"
+version = "0.2.0"
+description = "CLI wrapper for ollama models with persistent agents and sessions."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "ollama",
+    "rich",
+    "pylatexenc",
+    "prompt_toolkit",
+    "pyperclip",
+    "PyYAML"
+]
+
+[project.scripts]
+olwrap = "olwrap.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["olwrap*"]
