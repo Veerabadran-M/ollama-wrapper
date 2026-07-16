@@ -9,6 +9,9 @@ description = "CLI wrapper for ollama models with persistent agents and sessions
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+authors = [
+    { name = "Veerabadran M", email = "veerabadranm1@gmail.com" },
+]
 dependencies = [
     "ollama",
     "rich",
