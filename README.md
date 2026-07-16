@@ -1,4 +1,5 @@
 # ollama-wrapper / olwrap
+
 A terminal-based CLI wrapper around [Ollama](https://ollama.com) that turns raw local models into **persistent, configurable agents** with saved chat sessions, slash commands, streaming markdown/LaTeX rendering, and one-shot scripting support.
 
 Instead of typing `ollama run llama3` and losing your conversation the moment you close the terminal, `olwrap` lets you define named agents (each with its own system prompt, model, color, and generation options), chat with them interactively or as one-off shell commands, and resume any past conversation by name.
@@ -7,56 +8,37 @@ Instead of typing `ollama run llama3` and losing your conversation the moment yo
 
 ## Table of Contents
 
-1. [Core Concepts](#core-concepts)
-2. [Features](#features)
-3. [Installation](#installation)
-4. [Getting Started](#getting-started)
-5. [Command Reference](#command-reference)
-6. [In-Chat Slash Commands](#in-chat-slash-commands)
-7. [Agent Configuration Format](#agent-configuration-format)
-8. [Session Storage Format](#session-storage-format)
-9. [Project Structure](#project-structure)
-10. [Typical Workflow](#typical-workflow)
-11. [Advantages](#advantages)
-12. [Limitations](#limitations)
-13. [Requirements](#requirements)
-14. [License](#license)
+1. [Overview](#overview)
+2. [Installation](#installation)
+3. [Getting Started](#getting-started)
+4. [Command Reference](#command-reference)
+5. [In-Chat Slash Commands](#in-chat-slash-commands)
+6. [Agent & Session File Formats](#agent--session-file-formats)
+7. [Project Structure](#project-structure)
+8. [Advantages](#advantages)
+9. [Limitations](#limitations)
+10. [License](#license)
 
 ---
 
-## Core Concepts
+## Overview
 
-`olwrap` is built around three ideas:
+`olwrap` is built around three concepts:
 
 | Concept     | Description |
 |-------------|-------------|
-| **Agent**   | A named, reusable persona: a system prompt + an Ollama model + generation options (temperature, etc.) + a display colour. Stored on disk so it survives restarts. |
-| **Session** | A saved conversation thread for a given agent. You can have many sessions per agent (e.g. `coder/debugging-session`, `coder/refactor-notes`) and resume any of them later. |
-| **Chat**    | The interactive (or one-shot) loop that streams model output live to the terminal, with markdown and LaTeX rendering, and lets you issue slash commands mid-conversation. |
+| **Agent**   | A named, reusable persona: a system prompt + an Ollama model + generation options (temperature, etc.) + a display colour. Stored on disk so it survives restarts. Managed via `olwrap agent ...` (see [Command Reference](#command-reference)). |
+| **Session** | A saved conversation thread for a given agent. You can have many sessions per agent (e.g. `coder/debugging-session`, `coder/refactor-notes`) and resume any of them later. Managed via `olwrap session ...` or the in-chat `/session` command. |
+| **Chat**    | The interactive (or one-shot) loop that streams model output live to the terminal, with Markdown and LaTeX rendering, and lets you issue [slash commands](#in-chat-slash-commands) mid-conversation. |
 
-Everything is stored locally under `~/.ollama-wrapper/`, with no external server or database required beyond Ollama itself.
+Everything is stored locally under `~/.ollama-wrapper/`, with no external server or database required beyond Ollama itself — see [Agent & Session File Formats](#agent--session-file-formats) for the on-disk layout.
 
----
+What sets it apart from plain `ollama run`:
 
-## Features
-
-- **Persistent agents** — define a system prompt once, reuse it forever. Each agent remembers its own model, colour, and options (e.g. `temperature`, `top_p`).
-- **Named, resumable sessions** — every conversation can be saved under a name and resumed later, per agent. Sessions store full message history, the model used, and timestamps.
-- **Interactive chat loop** with:
-  - Live-streamed responses rendered as Markdown in a coloured panel (via `rich`).
-  - LaTeX-to-Unicode/text rendering, so inline (`$...$`) and display (`$$...$$`) math, as well as `\(...\)` / `\[...\]`, degrade gracefully into readable terminal text (including proper Unicode super/subscripts).
-  - A rich set of **slash commands** (see below) for managing sessions, agents, models, and responses without leaving the chat.
-- **One-shot mode** (`olwrap chat <agent> --prompt "..."`) — send a single prompt and get a single streamed answer, ideal for shell scripts and quick lookups.
-- **Session resume shortcuts** (`--session <name>`) — skip the interactive picker and jump straight into (or create) a named session.
-- **Agent lifecycle management** — create, show, edit, validate, and delete agents entirely from the CLI.
-- **Agent validation** — checks that an agent's config is well-formed, that its system prompt exists, and that its target model is actually pulled in your local Ollama library.
-- **Context-window awareness** — estimates token usage per session (character-based heuristic) and compares it against the model's real context length (read from `ollama show`), warning you at 80% usage and when the window is exceeded.
-- **Auto-save** — sessions are saved automatically on `/exit`, `Ctrl+C`, or agent switch, so you never lose a conversation.
-- **Per-agent shell shortcuts** — creating an agent also drops an executable script (e.g. `~/.local/bin/Coder`) so you can just type `Coder "explain this regex"` from anywhere instead of the full `olwrap chat coder --prompt "..."` invocation.
-- **Response/code extraction utilities** — copy or save the last response, or extract and copy/save individual fenced code blocks from it, directly from the chat prompt.
-- **Markdown export** — dump an entire conversation (including the system prompt) to a `.md` file for archiving or sharing.
-- **Model switching mid-session** — temporarily swap the active model for the current session without altering the agent's saved default.
-- **Model listing** — `olwrap model list` shows every model currently pulled into your local Ollama installation, with digest and size.
+- Conversations and personas **persist** across terminal restarts instead of vanishing when you close the window.
+- Output streams as **rendered Markdown** (via `rich`), with LaTeX math (`$...$`, `$$...$$`, `\(...\)`, `\[...\]`) converted to readable Unicode text rather than shown as raw markup.
+- Each agent gets an **auto-generated shell shortcut** (e.g. `~/.local/bin/Coder`), so `Coder "explain this regex"` works from anywhere without the full `olwrap chat coder --prompt "..."` invocation.
+- The chat loop tracks estimated **token usage against the model's real context window** and warns before older messages risk being truncated.
 
 ---
 
@@ -86,7 +68,7 @@ pip install -e .
 
 ### PATH setup
 
-Agent shortcut scripts (see [Features](#features)) are written to `~/.local/bin`. On first run, `olwrap` checks whether this directory is on your `PATH` and prints a warning with the fix if it isn't:
+Agent shortcut scripts (see [Overview](#overview)) are written to `~/.local/bin`. On first run, `olwrap` checks whether this directory is on your `PATH` and prints a warning with the fix if it isn't:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
@@ -213,23 +195,12 @@ Switching agents or exiting always auto-saves the current session first, so cont
 
 ---
 
-## Agent Configuration Format
+## Agent & Session File Formats
 
-Each agent is a directory under `~/.ollama-wrapper/agents/<key>/`:
-
-```
-agents/
-└── coder/
-    ├── agent-config.yaml
-    ├── system-prompt.txt
-    └── history/
-        ├── debugging-session.json
-        └── refactor-notes.json
-```
-
-`agent-config.yaml`:
+Each agent lives under `~/.ollama-wrapper/agents/<key>/` as `agent-config.yaml`, `system-prompt.txt`, and a `history/` folder holding one JSON file per session:
 
 ```yaml
+# agent-config.yaml
 name: Coder
 colour: cyan
 model: llama3
@@ -238,15 +209,10 @@ options:
   top_p: 0.9
 ```
 
-`options` maps directly onto Ollama's generation options and is passed through unchanged on every chat request. `olwrap agent validate` checks that `name`, `colour`, and `model` are present and warns about unrecognised keys or an unreachable model.
-
----
-
-## Session Storage Format
-
-Each session is a single JSON file under the agent's `history/` directory:
+`options` maps directly onto Ollama's generation options and is passed through unchanged on every chat request. `olwrap agent validate` checks that `name`, `colour`, and `model` are present and flags unrecognised keys or an unreachable model.
 
 ```json
+// history/debugging-session.json
 {
   "session_name": "debugging-session",
   "agent": "coder",
@@ -261,7 +227,7 @@ Each session is a single JSON file under the agent's `history/` directory:
 }
 ```
 
-Token usage is estimated with a simple heuristic (~4 characters per token) and compared against the model's real context length, which is read from Ollama's own model metadata (`ollama show <model>`) where available.
+Token usage for context-window warnings is estimated with a simple ~4-characters-per-token heuristic and compared against the model's real context length, read from Ollama's own metadata (`ollama show <model>`) where available.
 
 ---
 
@@ -286,18 +252,6 @@ ollama-wrapper/
 ```
 
 A notable design choice: several control-flow transitions in the chat loop — exiting, switching agents, switching models, retrying — are implemented as **exceptions** (`ExitChat`, `SwitchAgent`, `SwitchModel`, `RetryLast`) raised from slash-command handlers and caught in `chat.py`. This keeps the slash-command dispatcher decoupled from the loop that owns the conversation state.
-
----
-
-## Typical Workflow
-
-1. **Set up agents once** — a `coder` agent for programming help, a `writer` agent for prose, a `research` agent with a large-context model, etc. Each gets its own system prompt and model.
-2. **Start a session** — `olwrap chat coder`, name it something meaningful like `api-refactor`.
-3. **Work interactively** — converse normally; use `/code save 1 handler.py` to pull code straight out of a response into a file, or `/response copy` to grab an explanation for a commit message.
-4. **Check your budget** — `/stats` or the automatic context-usage warning tells you when to wrap up before the model starts truncating history.
-5. **Step away** — `/exit` auto-saves. Come back anytime with `olwrap chat coder --session api-refactor` to resume exactly where you left off.
-6. **Automate** — for scripted or one-off queries (e.g. from another program, a cron job, or a shell alias), use `olwrap chat coder --prompt "..."` or the generated shortcut command (`Coder "..."`) instead of the interactive loop.
-7. **Archive** — `/export` dumps the full conversation to Markdown when a session is worth keeping outside the JSON store.
 
 ---
 
