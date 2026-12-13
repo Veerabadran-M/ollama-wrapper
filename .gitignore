@@ -1,4 +1,4 @@
-# Python
+# Python bytecode and cache
 __pycache__/
 *.py[cod]
 *$py.class
@@ -7,29 +7,63 @@ __pycache__/
 .venv/
 venv/
 env/
+ENV/
 
-# Distribution / packaging
-build/
-dist/
+# Python packaging
+/build/
+/dist/
 *.egg-info/
+.eggs/
+*.egg
+*.whl
+wheels/
+pip-wheel-metadata/
 
-# Test / coverage
+# Testing and coverage
 .pytest_cache/
+.hypothesis/
+.tox/
+.nox/
 .coverage
+.coverage.*
 htmlcov/
+coverage.xml
+nosetests.xml
+
+# Linters and type checkers
+.ruff_cache/
 .mypy_cache/
+.dmypy.json
+.pyright/
+.pyre/
+.pytype/
 
-# IDEs
-.vscode/
+# Local secrets and configuration
+.env
+.env.*
+!.env.example
+.pypirc
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+*~
+
+# IDE and editor
 .idea/
+.vscode/
 
-# OS files
+# Documentation build output
+/docs/_build/
+/site/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Operating system
 .DS_Store
 Thumbs.db
 
-# Logs
-*.log
-
-# Local secrets/config
-.env
-.env.*
+# Local tool state
+.cache/
